@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
-"""Validate pull request workflow guardrails for storage-strategist."""
+"""Validate pull request workflow guardrails for storage-strategist.
+
+PRs land by rebase merge, so every commit on the PR branch reaches `main` as
+written. Besides the PR metadata, the script therefore checks that every commit
+between the PR base and head uses the Conventional Commit format and that the
+branch contains no merge commits.
+"""
 
 from __future__ import annotations
 
@@ -10,6 +16,7 @@ import subprocess
 import sys
 import urllib.error
 import urllib.request
+from dataclasses import dataclass
 from typing import Iterable
 
 
@@ -171,6 +178,55 @@ def selected_labels(body: str, labels: Iterable[str]) -> list[str]:
     return [label for label in labels if checked(body, label)]
 
 
+@dataclass(frozen=True)
+class Commit:
+    sha: str
+    subject: str
+    parent_count: int = 1
+
+
+def validate_commit_subjects(commits: list[Commit]) -> list[str]:
+    """Every commit on a PR branch lands on `main` under rebase merge.
+
+    Each commit subject must use the same Conventional Commit format as the PR
+    title, and the branch must not contain merge commits. Returns one error per
+    offending commit.
+    """
+    problems: list[str] = []
+    for commit in commits:
+        short = commit.sha[:7]
+        if commit.parent_count > 1:
+            problems.append(
+                f"Commit {short} is a merge commit. PRs land by rebase merge, so rebase "
+                "the branch onto `main` instead of merging `main` into it."
+            )
+            continue
+        if not TITLE_RE.fullmatch(commit.subject):
+            problems.append(
+                f"Commit {short} subject `{commit.subject}` must use Conventional Commit "
+                "format `<type>(<scope>): <description>` with the canonical type and scope "
+                "sets; rebase merge lands every commit on `main` as written. Reword it "
+                "(`git rebase -i`) before merging."
+            )
+    return problems
+
+
+def pull_request_commits(base_sha: str, head_sha: str) -> list[Commit]:
+    """Commits reachable from the PR head but not from the base (oldest first)."""
+    output = subprocess.check_output(
+        ["git", "log", "--reverse", "--format=%H%x00%P%x00%s%x1e", f"{base_sha}..{head_sha}"],
+        text=True,
+    )
+    commits: list[Commit] = []
+    for record in output.split("\x1e"):
+        record = record.strip("\n")
+        if not record:
+            continue
+        sha, parents, subject = record.split("\x00", 2)
+        commits.append(Commit(sha=sha, subject=subject, parent_count=len(parents.split())))
+    return commits
+
+
 def main() -> int:
     event_path = os.environ.get("GITHUB_EVENT_PATH")
     base_ref = os.environ.get("BASE_REF")
@@ -205,6 +261,16 @@ def main() -> int:
             "PR title must use Conventional Commit format "
             "`<type>(<scope>): <description>` using the canonical type and scope sets."
         )
+
+    # List the PR commits before the shallow base fetch below, which can cut the
+    # history that `base..head` needs.
+    try:
+        commits = pull_request_commits(pr["base"]["sha"], pr["head"]["sha"])
+    except (subprocess.CalledProcessError, KeyError, OSError) as exc:
+        fail(f"Unable to list PR commits for the rebase-merge check: {exc}")
+    else:
+        for problem in validate_commit_subjects(commits):
+            fail(problem)
 
     try:
         subprocess.run(

@@ -50,7 +50,7 @@ The canonical shorthand prompt vocabulary lives in `CONTRIBUTING.md`.
 - `record it`: commit current changes
 - `publish it`: push current branch
 - `propose it`: open or update the PR
-- `land it`: squash-merge the PR after checks and approval
+- `land it`: rebase-merge the PR after checks and approval
 - `ship it`: commit + push + PR
 - `finish it`: commit + push + PR + merge
 - `finish it for #<id>`: canonical full-flow shorthand tied to an issue
