@@ -39,8 +39,8 @@ Only a narrow docs-only exception may skip issue creation.
 5. Create a work branch from `main` using the canonical naming scheme.
 6. Implement the change and run the relevant validation.
 7. Open a pull request with the required template fields completed.
-8. Merge with squash as the normal path. Rebase is a maintainer-only
-   exception.
+8. Merge with rebase as the normal path, so each commit lands on `main` as
+   written. Squash is a maintainer-only exception.
 
 Agents should create missing issues and milestones automatically when the work
 requires them. Do not start non-trivial implementation directly on `main`.
@@ -78,8 +78,9 @@ shortcuts for common repo actions.
 ### Merge the pull request
 
 - `land it`:
-  Merge the current PR with squash after required checks and approval pass.
-  Rebase stays a maintainer-only exception and should not be the default path.
+  Merge the current PR with rebase (`gh pr merge --rebase`) after required
+  checks and approval pass. Squash stays a maintainer-only exception and should
+  not be the default path.
 
 ### Common bundled flows
 
@@ -89,12 +90,13 @@ shortcuts for common repo actions.
   `record it` + `publish it` + `propose it` + `land it`
 - `finish it for #<id>`:
   Canonical full-flow shorthand. Commit the current changes, push the branch,
-  open or update the PR linked to the given issue, and squash-merge it after
+  open or update the PR linked to the given issue, and rebase-merge it after
   required checks and approval pass.
 
 Unless you explicitly override the behavior, these shortcuts should still obey
 all repo rules in this document, including issue-first flow, milestone
-requirements, branch naming, PR title format, and squash-first merge policy.
+requirements, branch naming, PR title and commit format, and rebase-first
+merge policy.
 
 ## Branch naming
 
@@ -126,12 +128,16 @@ Examples:
 
 ## Commits and pull requests
 
-Intermediate commit messages are not a blocking policy surface.
-
-The enforced Conventional Commit format applies to:
+PRs land by rebase merge, so every commit on the branch reaches `main` as
+written. The enforced Conventional Commit format applies to:
 
 - the pull request title
-- the final squash commit message
+- every commit subject on the branch
+
+The branch must also contain no merge commits: bring it up to date by rebasing
+onto `main`, not by merging `main` into it. Tidy the branch with
+`git rebase -i` (reword, squash or drop `wip` and `fixup!` commits) before
+merging. The `Contribution guardrails` check enforces both rules.
 
 Required format:
 
@@ -179,8 +185,9 @@ Use the PR template checkboxes to declare this exception explicitly.
 ## Merge and release policy
 
 - `main` is the integration branch.
-- Squash merge is the normal and documented merge path.
-- Rebase merge remains available only as a maintainer exception.
+- Rebase merge is the normal and documented merge path, so each commit lands
+  on `main` as written (owner ruling, 2026-12-02).
+- Squash merge remains available only as a maintainer exception.
 - Merge commits should stay disabled.
 - Plain pushes to `main` are not the normal delivery path.
 
